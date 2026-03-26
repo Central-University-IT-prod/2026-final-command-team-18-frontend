@@ -1,0 +1,43 @@
+stages:
+  - test
+  - build
+  - deploy
+
+test:
+  stage: test
+  retry: 2
+  script:
+    - echo 'ok'
+  except:
+    - master
+
+build:
+  stage: build
+  retry: 2
+  image: docker:29.3
+  services:
+    - docker:29.3-dind
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_DRIVER: overlay2
+    VITE_API_URL: https://team-18-backend-6d086c.pages.prodcontest.ru/api/v1
+  before_script:
+    - timeout 30s sh -c 'until docker info; do sleep 2; done'
+  script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD registry.prodcontest.com
+    - docker build --build-arg VITE_API_URL=$VITE_API_URL -t registry.prodcontest.com/team-18/frontend:$CI_COMMIT_SHORT_SHA -t registry.prodcontest.com/team-18/frontend:latest .
+    - docker push registry.prodcontest.com/team-18/frontend:$CI_COMMIT_SHORT_SHA
+    - docker push registry.prodcontest.com/team-18/frontend:latest
+  only:
+    - master
+
+trigger-deploy:
+  stage: deploy
+  trigger:
+    project: team-18/infra
+    branch: master
+  variables:
+    FRONT_TAG: $CI_COMMIT_SHORT_SHA
+  only:
+    - master
